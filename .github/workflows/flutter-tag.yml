@@ -2,6 +2,9 @@ name: Flutter Tag Build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ufc-help
 
 permissions:
   contents: write

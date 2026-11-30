@@ -3,6 +3,10 @@ name: Full Flutter CI
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+  actions: write
+
 jobs:
   run-ci:
     uses: ./.github/workflows/flutter-build.yml

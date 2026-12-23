@@ -13,3 +13,4 @@ jobs:
     with:
       upload-artifact: true
       upload-tag: "ufc-help-1.5.3"
+      publish-release: false

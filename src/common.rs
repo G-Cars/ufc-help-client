@@ -2457,7 +2457,17 @@ pub fn create_symmetric_key_msg(their_pk_b: [u8; 32]) -> (Bytes, Bytes, secretbo
 
 #[inline]
 pub fn using_public_server() -> bool {
-    crate::get_custom_rendezvous_server(get_option("custom-rendezvous-server")).is_empty()
+    let custom = crate::get_custom_rendezvous_server(get_option("custom-rendezvous-server"));
+    if !custom.is_empty() {
+        return false;
+    }
+    // Built-in servers replace the public rustdesk.com defaults in this branded
+    // client. An empty ID field still means those built-in servers, not the
+    // public RustDesk network.
+    config::RENDEZVOUS_SERVERS
+        .first()
+        .map(|server| is_public(server))
+        .unwrap_or(true)
 }
 
 pub struct ThrottledInterval {
@@ -3262,6 +3272,19 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn test_ufc_help_is_custom_self_hosted_client() {
+        // APP_NAME is process-global and other tests rewrite it, so pin the
+        // compiled defaults rather than the live name.
+        assert_eq!(config::RENDEZVOUS_SERVERS, &["help.ufcautodiag.com"]);
+        assert_eq!(config::DEFAULT_RELAY_SERVER, "help.ufcautodiag.com");
+        assert!(!is_public("help.ufcautodiag.com"));
+        assert!(crate::get_rs_pk(config::RS_PUB_KEY).is_some());
+        let default_name = "UFC-Pomoshch";
+        assert_ne!(default_name, "RustDesk");
+        assert!(!is_public(config::RENDEZVOUS_SERVERS[0]));
     }
 
     #[test]

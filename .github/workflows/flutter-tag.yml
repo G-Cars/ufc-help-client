@@ -10,9 +10,14 @@ permissions:
   contents: write
   actions: write
 
+concurrency:
+  group: ufc-help-windows-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   run-flutter-tag-build:
     uses: ./.github/workflows/flutter-build.yml
     with:
       upload-artifact: true
       upload-tag: ufc-help-1.5.3
+      publish-release: ${{ github.event_name == 'workflow_dispatch' }}

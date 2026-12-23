@@ -68,7 +68,7 @@ lazy_static::lazy_static! {
     static ref ONLINE: Mutex<HashMap<String, i64>> = Default::default();
     pub static ref PROD_RENDEZVOUS_SERVER: RwLock<String> = RwLock::new("".to_owned());
     pub static ref EXE_RENDEZVOUS_SERVER: RwLock<String> = Default::default();
-    pub static ref APP_NAME: RwLock<String> = RwLock::new("UFC Помощь".to_owned());
+    pub static ref APP_NAME: RwLock<String> = RwLock::new("UFC-Pomoshch".to_owned());
     static ref KEY_PAIR: Mutex<Option<KeyPair>> = Default::default();
     static ref USER_DEFAULT_CONFIG: RwLock<(UserDefaultConfig, Instant)> = RwLock::new((UserDefaultConfig::load(), Instant::now()));
     pub static ref NEW_STORED_PEER_CONFIG: Mutex<HashSet<String>> = Default::default();
@@ -3777,5 +3777,32 @@ mod tests {
         let non_service_root = Config::ipc_path_for_uid(ROOT_UID, "");
         let non_service_user = Config::ipc_path_for_uid(USER_UID, "");
         assert_ne!(non_service_root, non_service_user);
+    }
+
+    #[test]
+    fn ufc_help_defaults_are_self_hosted_and_install_safe() {
+        assert_eq!(RENDEZVOUS_SERVERS, &["help.ufcautodiag.com"]);
+        assert_eq!(DEFAULT_RELAY_SERVER, "help.ufcautodiag.com");
+        assert_eq!(RS_PUB_KEY, "nuZhEWl9vQvHGJ4CJKlEFXOSZPzpg2GbIduP9n3S91U=");
+        let decoded = base64::decode(RS_PUB_KEY, base64::Variant::Original)
+            .expect("RS_PUB_KEY must be valid base64");
+        assert_eq!(decoded.len(), 32);
+        for forbidden in [
+            "rs-ny.rustdesk.com",
+            "rs-sg.rustdesk.com",
+            "rs-cn.rustdesk.com",
+            "rs-eu.rustdesk.com",
+            "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=",
+        ] {
+            assert!(!RENDEZVOUS_SERVERS.iter().any(|server| server.contains(forbidden)));
+            assert_ne!(RS_PUB_KEY, forbidden);
+            assert_ne!(DEFAULT_RELAY_SERVER, forbidden);
+        }
+        let app_name = APP_NAME.read().unwrap().clone();
+        assert_eq!(app_name, "UFC-Pomoshch");
+        assert!(app_name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'));
+        assert_ne!(app_name, "RustDesk");
     }
 }

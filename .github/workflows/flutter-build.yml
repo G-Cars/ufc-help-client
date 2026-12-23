@@ -96,52 +96,16 @@ jobs:
           if (-not (Test-GitBashUnzip)) {
             Write-Host 'Git Bash has no unzip; installing Info-ZIP with Chocolatey'
             choco install unzip --version 6.0.0.20250209 -y --no-progress
+            if ($LASTEXITCODE -ne 0) {
+              throw "choco install unzip failed with exit code $LASTEXITCODE"
+            }
             $chocoRoot = if ($env:ChocolateyInstall) { $env:ChocolateyInstall } else { 'C:\ProgramData\chocolatey' }
             $chocoBin = Join-Path $chocoRoot 'bin'
             $unzipExe = Join-Path $chocoBin 'unzip.exe'
-            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $unzipExe)) {
-              Add-RunnerPath $chocoBin
-            } else {
-              Write-Host "Chocolatey did not provide unzip.exe (exit $LASTEXITCODE)"
+            if (-not (Test-Path -LiteralPath $unzipExe)) {
+              throw "Chocolatey did not install unzip.exe into $chocoBin"
             }
-          }
-
-          if (-not (Test-GitBashUnzip)) {
-            Write-Host 'Chocolatey unzip is still invisible to Git Bash; installing a tar-backed helper'
-            $helperDir = Join-Path $env:RUNNER_TEMP 'unzip-helper'
-            New-Item -ItemType Directory -Force -Path $helperDir | Out-Null
-            $helper = @'
-#!/usr/bin/env bash
-set -euo pipefail
-archive=
-directory=.
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -q|-o) ;;
-    -d)
-      directory="$2"
-      shift
-      ;;
-    -*)
-      echo "unzip helper: unsupported option $1" >&2
-      exit 2
-      ;;
-    *)
-      archive="$1"
-      ;;
-  esac
-  shift
-done
-if [ -z "$archive" ]; then
-  echo "unzip helper: no archive" >&2
-  exit 2
-fi
-mkdir -p "$directory"
-"$(cygpath --sysdir)/tar.exe" -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$directory")"
-'@
-            $utf8 = New-Object System.Text.UTF8Encoding $false
-            [System.IO.File]::WriteAllText((Join-Path $helperDir 'unzip'), $helper.Replace("`r`n", "`n"), $utf8)
-            Add-RunnerPath $helperDir
+            Add-RunnerPath $chocoBin
           }
 
           if (-not (Test-GitBashUnzip)) {

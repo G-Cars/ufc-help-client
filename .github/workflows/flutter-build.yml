@@ -71,6 +71,99 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # Git for Windows 2.56.1.windows.2 on windows-2022 no longer ships unzip,
+      # and the pinned flutter-action extracts the SDK with unzip in Git Bash.
+      - name: Install unzip for Git Bash
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $gitBash = 'C:\Program Files\Git\bin\bash.exe'
+          if (-not (Test-Path -LiteralPath $gitBash)) {
+            throw "Git Bash was not found at $gitBash"
+          }
+
+          function Test-GitBashUnzip {
+            & $gitBash --noprofile --norc -c 'command -v unzip >/dev/null'
+            return ($LASTEXITCODE -eq 0)
+          }
+
+          function Add-RunnerPath([string]$Directory) {
+            $env:PATH = "$Directory;$env:PATH"
+            Add-Content -Path $env:GITHUB_PATH -Value $Directory
+          }
+
+          if (-not (Test-GitBashUnzip)) {
+            Write-Host 'Git Bash has no unzip; installing Info-ZIP with Chocolatey'
+            choco install unzip --version 6.0.0.20250209 -y --no-progress
+            $chocoRoot = if ($env:ChocolateyInstall) { $env:ChocolateyInstall } else { 'C:\ProgramData\chocolatey' }
+            $chocoBin = Join-Path $chocoRoot 'bin'
+            $unzipExe = Join-Path $chocoBin 'unzip.exe'
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $unzipExe)) {
+              Add-RunnerPath $chocoBin
+            } else {
+              Write-Host "Chocolatey did not provide unzip.exe (exit $LASTEXITCODE)"
+            }
+          }
+
+          if (-not (Test-GitBashUnzip)) {
+            Write-Host 'Chocolatey unzip is still invisible to Git Bash; installing a tar-backed helper'
+            $helperDir = Join-Path $env:RUNNER_TEMP 'unzip-helper'
+            New-Item -ItemType Directory -Force -Path $helperDir | Out-Null
+            $helper = @'
+#!/usr/bin/env bash
+set -euo pipefail
+archive=
+directory=.
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -q|-o) ;;
+    -d)
+      directory="$2"
+      shift
+      ;;
+    -*)
+      echo "unzip helper: unsupported option $1" >&2
+      exit 2
+      ;;
+    *)
+      archive="$1"
+      ;;
+  esac
+  shift
+done
+if [ -z "$archive" ]; then
+  echo "unzip helper: no archive" >&2
+  exit 2
+fi
+mkdir -p "$directory"
+"$(cygpath --sysdir)/tar.exe" -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$directory")"
+'@
+            $utf8 = New-Object System.Text.UTF8Encoding $false
+            [System.IO.File]::WriteAllText((Join-Path $helperDir 'unzip'), $helper.Replace("`r`n", "`n"), $utf8)
+            Add-RunnerPath $helperDir
+          }
+
+          if (-not (Test-GitBashUnzip)) {
+            throw 'unzip is still not available in Git Bash'
+          }
+
+          $work = Join-Path $env:RUNNER_TEMP 'unzip-check'
+          if (Test-Path -LiteralPath $work) {
+            Remove-Item -LiteralPath $work -Recurse -Force
+          }
+          New-Item -ItemType Directory -Force -Path (Join-Path $work 'out') | Out-Null
+          Set-Content -LiteralPath (Join-Path $work 'probe.txt') -Value 'ok' -Encoding ascii
+          Compress-Archive -Path (Join-Path $work 'probe.txt') -DestinationPath (Join-Path $work 'probe.zip')
+          $zip = (Join-Path $work 'probe.zip').Replace('\', '/')
+          $out = (Join-Path $work 'out').Replace('\', '/')
+          & $gitBash --noprofile --norc -c "unzip -q -o '$zip' -d '$out'"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $work 'out\probe.txt'))) {
+            throw 'unzip did not extract the probe archive in Git Bash'
+          }
+          $unzipPath = & $gitBash --noprofile --norc -c 'command -v unzip'
+          Write-Host "unzip is available in Git Bash: $unzipPath"
+
       - name: Install flutter
         id: flutter
         uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
